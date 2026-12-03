@@ -1106,8 +1106,10 @@ async function loadAll(){
     // 阶段2：核心 3 表并发，到齐后先渲染首屏（其余模块空表占位，后台继续加载）
     await Promise.all(CORE.map(([k, tb]) => loadOne(k, tb)));
     data.perf.forEach(p => { if(p.store_id && !storeIndex.has(String(p.store_id)) && !storeIdPartMap.has(String(p.store_id))) storeIndex.set(String(p.store_id), {store_id:p.store_id, store_name:p.store_name, city:"", region:""}); });
-    try{ finalizeRender(true); }
-    catch(earlyErr){ /* 空表渲染失败时忽略，待全量到齐后再渲染 */ }
+    try{ finalizeRender(false); } /* 首屏即确定默认月份，避免扩展表加载慢/失败时 state.month 长期为 null 导致导出无数据 */
+    catch(earlyErr){
+      try{ finalizeRender(true); }catch(e2){ /* 空表渲染失败时忽略，待全量到齐后再渲染 */ }
+    }
     t.style.display = "none"; // 首屏已可交互，隐藏加载遮罩
     // 阶段3：其余 5 表后台渐进加载，每批 2 表，全部到齐后刷新渲染
     spExtState.loading = true;
