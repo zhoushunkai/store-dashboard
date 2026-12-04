@@ -373,7 +373,7 @@ function renderYear() {
 
   let html = '<div class="table-wrap"><table class="person-table"><thead><tr><th class="rank-col">排名</th><th>门店</th><th>负责人</th><th>区域</th>';
   months.forEach(m => html += `<th>${m}</th>`);
-  html += '<th>均评级</th><th>平均得分</th><th>绩效得分均线</th><th>趋势</th></tr></thead><tbody>';
+  html += '<th>绩效得分均线</th><th>趋势</th></tr></thead><tbody>';
 
   filtered.forEach((row, idx) => {
     html += `<tr><td>${rankBadge(idx+1)}</td><td>${row.store_num}</td><td>${row.person}</td><td>${regionTag(regionOf(row))}</td>`;
@@ -383,9 +383,6 @@ function renderYear() {
       const ps = perfScoreOf(row, m);
       html += `<td><span class="grade ${cls}">${g||'-'}</span><span class="month-score">${ps!=null?ps:''}</span></td>`;
     });
-    const avg = avgGradeRange(row.ratings, months);
-    html += `<td><span class="grade ${avg?avg.toLowerCase():'empty'}">${avg||'-'}</span></td>`;
-    html += `<td><span class="score-val">${row._score ? row._score.toFixed(2) : '-'}</span></td>`;
     const pAvg = perfAvgScore(row, months);
     html += `<td><span class="score-val perf-avg">${pAvg!=null?pAvg.toFixed(2):'-'}</span></td>`;
     html += '<td><div class="trend">';
@@ -456,7 +453,7 @@ function renderPerson() {
     html += `<div class="person-card">
       <div class="person-card-head">
         <div>${rankBadge(idx+1)}<span class="name">${row.person}</span>${trendBadge}${regionTag(rg)}</div>
-        <div class="store">门店 #${row.store_num}　均评级 <span class="grade ${avg?avg.toLowerCase():'empty'}">${avg||'-'}</span></div>
+        <div class="store">门店 #${row.store_num}</div>
       </div>
       <div class="person-card-body">
         <div class="person-months">`;
@@ -503,10 +500,10 @@ function exportData() {
       return true;
     });
     rows.sort((a,b) => (scoreOf(b,month)-scoreOf(a,month)) || ((a.store_num||0)-(b.store_num||0)));
-    const out = [['排名','门店编号','姓名','区域','评级','绩效得分','字母折算分']];
+    const out = [['排名','门店编号','姓名','区域','评级','绩效得分']];
     rows.forEach((row,i) => {
       const ps = perfScoreOf(row, month);
-      out.push([i+1, row.store_num, row.person, regionOf(row), row.ratings[month]||'', ps!=null?ps:'', scoreOf(row,month)||'']);
+      out.push([i+1, row.store_num, row.person, regionOf(row), row.ratings[month]||'', ps!=null?ps:'']);
     });
     downloadCSV('人员绩效_单月_'+month+'_'+stamp+'.csv', out);
   } else if (currentView === 'year') {
@@ -529,7 +526,7 @@ function exportData() {
     else rows.sort((a,b) => (a.store_num||0)-(b.store_num||0));
     const head = ['排名','门店编号','负责人','区域'];
     months.forEach(m => { head.push(m+'评级'); head.push(m+'绩效得分'); });
-    head.push('均评级','平均得分','绩效得分均线');
+    head.push('绩效得分均线');
     const out = [head];
     rows.forEach((row,i) => {
       const line = [i+1, row.store_num, row.person, regionOf(row)];
@@ -537,7 +534,6 @@ function exportData() {
         line.push(row.ratings[m]||'');
         const ps = perfScoreOf(row, m); line.push(ps!=null?ps:'');
       });
-      line.push(avgGradeRange(row.ratings, months)||'', row._score ? row._score.toFixed(2) : '');
       const pAvg = perfAvgScore(row, months); line.push(pAvg!=null?pAvg.toFixed(2):'');
       out.push(line);
     });
@@ -551,12 +547,12 @@ function exportData() {
     if (search) rows = rows.filter(r => r.person.toLowerCase().includes(search) || String(r.store_num).includes(search));
     if (gFilter !== 'all') rows = rows.filter(r => { const lg=latestGrade(r); return lg && String(lg.g).startsWith(gFilter); });
     rows.sort((a,b) => (latestScore(b)-latestScore(a)) || ((a.store_num||0)-(b.store_num||0)));
-    const head = ['排名','门店编号','姓名','区域','最新评级','最新月','均评级'];
+    const head = ['排名','门店编号','姓名','区域','最新评级','最新月'];
     ACTIVE_MONTHS.forEach(m => { head.push(m+'评级'); head.push(m+'绩效得分'); });
     const out = [head];
     rows.forEach((row,i) => {
       const lg = latestGrade(row);
-      const line = [i+1, row.store_num, row.person, regionOf(row), lg?lg.g:'', lg?lg.m:'', avgGrade(row.ratings)||''];
+      const line = [i+1, row.store_num, row.person, regionOf(row), lg?lg.g:'', lg?lg.m:''];
       ACTIVE_MONTHS.forEach(m => {
         line.push(row.ratings[m]||'');
         const ps = perfScoreOf(row, m); line.push(ps!=null?ps:'');
