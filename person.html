@@ -126,6 +126,9 @@ tr:hover td { background: #f9fafb; }
 .person-table th, .person-table td { padding:6px 8px; border-bottom:1px solid #eef0f3; text-align:left; white-space:nowrap; }
 .person-table thead th { position:sticky; top:0; background:#fff; z-index:2; font-size:12px; color:#6b7280; font-weight:600; }
 .person-table tr:hover td { background:#f8fafc; }
+.btn-export { padding:5px 12px; border:1px solid #1890ff; border-radius:6px; background:#1890ff; color:#fff; font-size:13px; cursor:pointer; margin-left:auto; }
+.btn-export:hover { background:#40a9ff; }
+.btn-export:disabled { opacity:.5; cursor:not-allowed; }
 </style>
 </head>
 <body>
@@ -159,6 +162,7 @@ tr:hover td { background: #f9fafb; }
     <option value="D">D 级</option>
   </select>
   <input type="text" id="searchPerson" placeholder="输入姓名/门店搜索..." oninput="renderPerson()">
+  <button class="btn-export" onclick="exportData()">导出 CSV</button>
 </div>
 <div class="stats" id="stats" style="display:none;"></div>
 <div id="content"></div>
@@ -245,6 +249,7 @@ function buildMonthControls() {
       <option value="C">C 级</option>
       <option value="D">D 级</option>
     </select>
+    <button class="btn-export" onclick="exportData()">导出 CSV</button>
   `;
   document.getElementById('selMonth').value = ACTIVE_MONTHS[ACTIVE_MONTHS.length-1];
 }
@@ -276,6 +281,7 @@ function buildYearControls() {
       <option value="C">C 级</option>
       <option value="D">D 级</option>
     </select>
+    <button class="btn-export" onclick="exportData()">导出 CSV</button>
   `;
   document.getElementById('sortYear').value = 'score';
 }
@@ -468,6 +474,97 @@ function renderPerson() {
   });
 
   document.getElementById('content').innerHTML = html;
+}
+
+// --- Export CSV ---
+
+function csvCell(v) {
+  const s = (v == null) ? '' : String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function downloadCSV(filename, rows) {
+  const csv = '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function exportData() {
+  const stamp = new Date().toISOString().slice(0,10).replace(/-/g,'');
+  if (currentView === 'month') {
+    const month = document.getElementById('selMonth') ? document.getElementById('selMonth').value : ACTIVE_MONTHS[ACTIVE_MONTHS.length-1];
+    const gFilter = document.getElementById('selGrade') ? document.getElementById('selGrade').value : 'all';
+    const rFilter = document.getElementById('selRegion') ? document.getElementById('selRegion').value : 'all';
+    let rows = allData.filter(row => {
+      if (rFilter !== 'all' && regionOf(row) !== rFilter) return false;
+      if (gFilter !== 'all' && letterOf(row, month) !== gFilter) return false;
+      return true;
+    });
+    rows.sort((a,b) => (scoreOf(b,month)-scoreOf(a,month)) || ((a.store_num||0)-(b.store_num||0)));
+    const out = [['排名','门店编号','姓名','区域','评级','绩效得分','字母折算分']];
+    rows.forEach((row,i) => {
+      const ps = perfScoreOf(row, month);
+      out.push([i+1, row.store_num, row.person, regionOf(row), row.ratings[month]||'', ps!=null?ps:'', scoreOf(row,month)||'']);
+    });
+    downloadCSV('人员绩效_单月_'+month+'_'+stamp+'.csv', out);
+  } else if (currentView === 'year') {
+    const q = document.getElementById('selQuarter') ? document.getElementById('selQuarter').value : '';
+    const months = q ? (QUARTER_MONTHS[q]||[]) : ACTIVE_MONTHS;
+    const search = (document.getElementById('searchYear')?.value || '').toLowerCase();
+    const sortBy = document.getElementById('sortYear') ? document.getElementById('sortYear').value : 'score';
+    const gFilter = document.getElementById('gFilterYear') ? document.getElementById('gFilterYear').value : 'all';
+    const rFilter = document.getElementById('selRegionYear') ? document.getElementById('selRegionYear').value : 'all';
+    let rows = allData.slice();
+    if (search) rows = rows.filter(r => r.person.toLowerCase().includes(search) || String(r.store_num).includes(search));
+    if (rFilter !== 'all') rows = rows.filter(r => regionOf(r) === rFilter);
+    if (gFilter !== 'all') rows = rows.filter(r => months.some(m => r.ratings[m] && r.ratings[m].startsWith(gFilter)));
+    rows.forEach(r => {
+      let sum=0,cnt=0; months.forEach(m => { const s=gradeScore(r.ratings[m]); if(s){sum+=s;cnt++;} });
+      r._score = cnt ? sum/cnt : 0;
+    });
+    if (sortBy === 'score') rows.sort((a,b) => (b._score-a._score) || ((a.store_num||0)-(b.store_num||0)));
+    else if (sortBy === 'name') rows.sort((a,b) => a.person.localeCompare(b.person,'zh'));
+    else rows.sort((a,b) => (a.store_num||0)-(b.store_num||0));
+    const head = ['排名','门店编号','负责人','区域'];
+    months.forEach(m => { head.push(m+'评级'); head.push(m+'绩效得分'); });
+    head.push('均评级','平均得分','绩效得分均线');
+    const out = [head];
+    rows.forEach((row,i) => {
+      const line = [i+1, row.store_num, row.person, regionOf(row)];
+      months.forEach(m => {
+        line.push(row.ratings[m]||'');
+        const ps = perfScoreOf(row, m); line.push(ps!=null?ps:'');
+      });
+      line.push(avgGradeRange(row.ratings, months)||'', row._score ? row._score.toFixed(2) : '');
+      const pAvg = perfAvgScore(row, months); line.push(pAvg!=null?pAvg.toFixed(2):'');
+      out.push(line);
+    });
+    downloadCSV('人员绩效_年度_'+(q||'全年')+'_'+stamp+'.csv', out);
+  } else {
+    const search = (document.getElementById('searchPerson')?.value || '').toLowerCase().trim();
+    const rFilter = document.getElementById('selRegionPerson') ? document.getElementById('selRegionPerson').value : 'all';
+    const gFilter = document.getElementById('selGradePerson') ? document.getElementById('selGradePerson').value : 'all';
+    let rows = allData.slice();
+    if (rFilter !== 'all') rows = rows.filter(r => regionOf(r) === rFilter);
+    if (search) rows = rows.filter(r => r.person.toLowerCase().includes(search) || String(r.store_num).includes(search));
+    if (gFilter !== 'all') rows = rows.filter(r => { const lg=latestGrade(r); return lg && String(lg.g).startsWith(gFilter); });
+    rows.sort((a,b) => (latestScore(b)-latestScore(a)) || ((a.store_num||0)-(b.store_num||0)));
+    const head = ['排名','门店编号','姓名','区域','最新评级','最新月','均评级'];
+    ACTIVE_MONTHS.forEach(m => { head.push(m+'评级'); head.push(m+'绩效得分'); });
+    const out = [head];
+    rows.forEach((row,i) => {
+      const lg = latestGrade(row);
+      const line = [i+1, row.store_num, row.person, regionOf(row), lg?lg.g:'', lg?lg.m:'', avgGrade(row.ratings)||''];
+      ACTIVE_MONTHS.forEach(m => {
+        line.push(row.ratings[m]||'');
+        const ps = perfScoreOf(row, m); line.push(ps!=null?ps:'');
+      });
+      out.push(line);
+    });
+    downloadCSV('人员绩效_个人_'+stamp+'.csv', out);
+  }
 }
 
 // --- View switch ---
