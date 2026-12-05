@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'v114';
+﻿const CACHE_NAME = 'v115';
 
 
 
