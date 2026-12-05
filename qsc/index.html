@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/x-icon" href="favicon.ico">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>南城香 QSC 状况看板</title>
 <style>
   :root{
@@ -943,7 +946,7 @@ const TABLE_FIELDS = {
   store_manager_log: "store_id,month,manager_name"
 };
 const CACHE_TTL = 10 * 60 * 1000;
-const LS_VER = "qsc2025_v4";   // 缓存版本号：与数据版本绑定，数据表结构/内容变化时递增以强制失效
+const LS_VER = "qsc2025_v5";   // 缓存版本号：与数据版本绑定，数据表结构/内容变化时递增以强制失效
 const LS_TTL = 15 * 60 * 1000; // localStorage 缓存 15 分钟
 const LS_PREFIX = "qsc_ls_" + LS_VER + "_";
 const MAX_BATCH = 8;           // 全局并发上限：同批在飞请求不超过 8 个，避免网络过载
