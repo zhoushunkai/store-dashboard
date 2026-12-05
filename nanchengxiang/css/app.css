@@ -3041,12 +3041,21 @@ body {
 .bd-tabbar .sub-tab-item { color: #9ca3af; }
 .bd-tabbar .sub-tab-item.active { color: #fff; background: var(--primary); }
 .bd-tabbar { background: #111827; border-bottom: none; }
+/* 看板导出按钮条 */
+.bd-export-bar { display: flex; justify-content: flex-end; padding: 8px 12px; background: #f8f9fa; border-bottom: 1px solid var(--border); }
+.bd-export-btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 1px solid var(--primary); border-radius: 16px; background: #fff; color: var(--primary); font-size: 12px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.bd-export-btn:active { background: var(--primary); color: #fff; }
 /* 看板导航栏 + 模块子页签 双栏：子页签粘在看板导航栏下方 */
 .bd-tabbar + .sub-tabbar,
 .bd-tabbar + .sc-tabbar { top: 128px; }
+/* 兼容：导出条插入导航栏与子页签之间后，保持子页签粘性定位 */
+.bd-tabbar + .bd-export-bar + .sub-tabbar,
+.bd-tabbar + .bd-export-bar + .sc-tabbar { top: 128px; }
 @media (min-width: 768px) {
   .bd-tabbar + .sub-tabbar,
   .bd-tabbar + .sc-tabbar { top: 88px; }
+  .bd-tabbar + .bd-export-bar + .sub-tabbar,
+  .bd-tabbar + .bd-export-bar + .sc-tabbar { top: 88px; }
 }
 .bd-wrap { padding-bottom: 80px; }
 .bd-head { display: flex; justify-content: space-between; align-items: center; padding: 16px; color: #fff; }
