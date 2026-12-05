@@ -20255,6 +20255,7 @@ Pages.dashboard = function() {
 
 
   html += '</div>';
+  html += '<div class="bd-export-bar">' + Pages._boardExportBtn('dashboard') + '</div>';
 
 
 
@@ -50222,6 +50223,133 @@ Pages._cType = function(c) {
 
 
 
+/* ===== 看板导出：全部历史数据 → Excel（多 sheet） ===== */
+Pages._boardExportLabels = {
+  dashboard: '看板中心', inspectionWorkbench: '稽核看板', complaintBoard: '差评看板',
+  daily: '日报看板', penaltyBoard: '处罚看板', supplyChain: '供应链看板'
+};
+Pages._boardExportFields = {
+  complaintBoard: {
+    sheet: '差评',
+    get: function() { return App.getComplaints() || []; },
+    fields: [
+      ['id','编号'], ['storeId','门店ID'], ['store','门店'], ['date','日期'], ['meal','餐段'],
+      ['platform','平台'], ['content','反馈内容'], ['opportunity','机会点'],
+      ['responsible','责任人'], ['responsibleTitle','责任人职级'], ['dutyManager','当班主管'],
+      ['status','状态'], ['appealContent','申诉内容'], ['appealResult','申诉结果'],
+      ['confirmStatus','确认状态'], ['confirmUserId','确认人ID'], ['confirmUserName','确认人'],
+      ['confirmAt','确认时间'], ['confirmNote','确认备注']
+    ]
+  },
+  penaltyBoard: {
+    sheet: '处罚',
+    get: function() { return App.getPenalties() || []; },
+    fields: [
+      ['id','编号'], ['storeId','门店ID'], ['store','门店'], ['region','区域'], ['district','行政区域'],
+      ['manager','店长'], ['eventDate','事件日期'], ['event','事件'], ['category','类别'],
+      ['level','级别'], ['source','来源'], ['inspector','稽核员'], ['personName','责任人'],
+      ['personLevel','责任人职级'], ['personType','责任人类别'], ['penaltyPerson','处罚人'],
+      ['penaltyManager','管理组处罚'], ['survey','调查'], ['suggestion','建议'],
+      ['policyRef','制度依据'], ['dutyPerson','责任归属'], ['dutyManager','管理组责任'],
+      ['dutyValue','责任金额'], ['dutyCoach','教练'], ['status','状态'],
+      ['confirmStatus','确认状态'], ['confirmUserName','确认人'], ['confirmAt','确认时间'], ['confirmNote','确认备注']
+    ]
+  },
+  supplyChain: {
+    sheet: '供应链',
+    get: function() { return App.getSupplyIssues() || []; },
+    fields: [
+      ['id','编号'], ['category','环节'], ['date','日期'], ['source','来源门店'],
+      ['product','产品物料'], ['issue','问题描述'], ['type','问题类型'], ['remark','备注'],
+      ['status','状态'], ['result','处理结果'], ['handler','处理人'], ['closeDate','闭环日期'],
+      ['storeId','门店ID'], ['createdAt','创建时间']
+    ]
+  },
+  daily: {
+    sheet: '日报',
+    get: function() {
+      var out = [];
+      (App.getDailyReports() || []).forEach(function(r) {
+        (r.items || []).forEach(function(it) {
+          out.push({ id: r.id, inspector: r.inspector, date: r.date, type: r.type,
+                     store: it.store, score: it.score, findings: it.findings });
+        });
+      });
+      return out;
+    },
+    fields: [
+      ['id','报表编号'], ['inspector','稽核员'], ['date','日期'], ['type','类型'],
+      ['store','门店'], ['score','得分'], ['findings','发现问题']
+    ]
+  },
+  inspectionResults: {
+    sheet: '稽核结果',
+    get: function() { return App.getResults() || []; },
+    fields: [
+      ['id','编号'], ['store','门店'], ['storeId','门店ID'], ['inspector','稽核员'],
+      ['date','日期'], ['score','得分'], ['maxScore','满分'], ['findings','发现问题'],
+      ['archived','是否归档'], ['createdAt','创建时间']
+    ]
+  },
+  inspectionIssues: {
+    sheet: '整改问题',
+    get: function() { return App.getIssues() || []; },
+    fields: [
+      ['id','编号'], ['resultId','关联结果'], ['store','门店'], ['storeId','门店ID'],
+      ['category','类别'], ['description','描述'], ['score','扣分'], ['status','状态'],
+      ['archived','是否归档'], ['createdAt','创建时间']
+    ]
+  }
+};
+Pages._boardExportDefs = function(boardId) {
+  var F = Pages._boardExportFields;
+  if (boardId === 'dashboard') return [F.complaintBoard, F.penaltyBoard, F.supplyChain, F.daily, F.inspectionResults, F.inspectionIssues];
+  if (boardId === 'inspectionWorkbench') return [F.inspectionResults, F.inspectionIssues];
+  return [F[boardId]].filter(Boolean);
+};
+Pages._boardExportXLS = function(boardId) {
+  if (typeof XLSX === 'undefined') { App.toast('导出组件加载中，请稍后再试'); return; }
+  var defs = Pages._boardExportDefs(boardId);
+  if (!defs.length) { App.toast('该看板暂无导出定义'); return; }
+  var storeMap = {};
+  (App.getStores() || []).forEach(function(s) { if (s.id) storeMap[s.id] = s.name || ''; });
+  var wb = XLSX.utils.book_new();
+  var total = 0;
+  var used = {};
+  defs.forEach(function(def) {
+    var list = def.get() || [];
+    total += list.length;
+    var rows = [def.fields.map(function(f) { return f[1]; })];
+    list.forEach(function(r) {
+      rows.push(def.fields.map(function(f) {
+        var v = r[f[0]];
+        if (f[0] === 'store' && !v && r.storeId) v = storeMap[r.storeId] || r.storeId;
+        if (v === undefined || v === null) v = '';
+        if (typeof v === 'object') { try { v = JSON.stringify(v); } catch (e) { v = ''; } }
+        return v;
+      }));
+    });
+    var name = def.sheet.replace(/[\\\/\?\*\[\]:]/g, '_').slice(0, 31);
+    if (used[name]) { name = name.slice(0, 27) + '_' + (++used[name]); } else { used[name] = 1; }
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name);
+  });
+  var wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  var blob = new Blob([wbout], { type: 'application/octet-stream' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  var now = new Date();
+  var label = Pages._boardExportLabels[boardId] || boardId;
+  a.download = label + '_全部历史数据_' + now.getFullYear() + ('0' + (now.getMonth() + 1)).slice(-2) + ('0' + now.getDate()).slice(-2) + '.xlsx';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+  App.toast('已导出 ' + total + ' 条数据');
+};
+Pages._boardExportBtn = function(boardId) {
+  return '<button type="button" class="bd-export-btn" onclick="Pages._boardExportXLS(\'' + boardId + '\')" title="导出该看板全部历史数据（Excel）">导出 Excel</button>';
+};
+
 Pages._bdTabs = function(activeId) {
 
 
@@ -50276,7 +50404,7 @@ Pages._bdTabs = function(activeId) {
 
   html += '</div>';
 
-
+  html += '<div class="bd-export-bar">' + Pages._boardExportBtn(activeId) + '</div>';
 
   return html;
 
