@@ -1,4 +1,4 @@
-﻿const CACHE_NAME = 'v115';
+﻿const CACHE_NAME = 'v116';
 
 
 
@@ -10,6 +10,7 @@ const ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './favicon.ico',
   './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png',
